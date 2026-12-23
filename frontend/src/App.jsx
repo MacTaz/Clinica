@@ -5,6 +5,10 @@ import PatientDirectory from "./screens/patients/PatientDirectory.jsx";
 import DoctorDirectory from "./screens/doctors/DoctorDirectory.jsx";
 import AppointmentList from "./screens/appointments/AppointmentList.jsx";
 import PaymentsScreen from "./screens/payments/PaymentsScreen.jsx";
+import LoginScreen from "./screens/auth/LoginScreen.jsx";
+import ChangePasswordScreen from "./screens/auth/ChangePasswordScreen.jsx";
+import SetupAuthenticatorScreen from "./screens/auth/SetupAuthenticatorScreen.jsx";
+import VerifyCodeScreen from "./screens/auth/VerifyCodeScreen.jsx";
 
 const SCREENS = {
   dashboard: DashboardScreen,
@@ -16,7 +20,31 @@ const SCREENS = {
 
 export default function App() {
   const [screen, setScreen] = useState("dashboard");
+  const [session, setSession] = useState(null);
+  const [username, setUsername] = useState("");
   const ActiveScreen = SCREENS[screen] ?? DashboardScreen;
+
+  if (!session) {
+    return (
+      <LoginScreen
+        onLogin={(result, name) => {
+          setUsername(name);
+          setSession(result);
+        }}
+      />
+    );
+  }
+
+  switch (session.nextStep) {
+    case "CHANGE_PASSWORD":
+      return <ChangePasswordScreen username={username} onDone={setSession} />;
+    case "ENROLL_MFA":
+      return <SetupAuthenticatorScreen onDone={setSession} />;
+    case "VERIFY_MFA":
+      return <VerifyCodeScreen onDone={setSession} onCancel={() => setSession(null)} />;
+    default:
+      break;
+  }
 
   return (
     <div className="app-layout">
