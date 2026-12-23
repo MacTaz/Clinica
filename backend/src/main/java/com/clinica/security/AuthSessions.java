@@ -31,7 +31,7 @@ import org.springframework.stereotype.Component;
 public class AuthSessions {
 
     static final String PRE_AUTH_USER = "clinica.preAuthUserId";
-    static final String AUTH_TIME = "clinica.authTime";
+    public static final String AUTH_TIME = "clinica.authTime";
     static final String PREVIOUS_LOGIN = "clinica.previousLoginAt";
     static final String AUDIT_USER_ID = "clinica.userId";
     static final String AUDIT_USERNAME = "clinica.username";

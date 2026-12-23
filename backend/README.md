@@ -105,3 +105,34 @@ com.clinica
 
 - [API Contract (`../docs/API_CONTRACT.md`)](../docs/API_CONTRACT.md) — Endpoint specifications, request/response bodies, and HTTP status codes.
 - [Data Model (`../docs/DATA_MODEL.md`)](../docs/DATA_MODEL.md) — Database schema, relationships, and check constraints.
+
+## Database accounts (docs/SECURITY_SPEC.md 7.5)
+
+The database has two accounts, created by `docker/mysql-init/01-accounts.sh` when the MySQL volume is first created:
+
+| Account | Used for | Can do |
+| --- | --- | --- |
+| `clinica_owner` | `schema.sql` and `grants.sql` at startup | create and change tables and triggers, hand out table privileges |
+| `clinica_app` | the running application (`DB_USERNAME`) | read and write the application tables; on `audit_log` only SELECT and INSERT |
+
+1. Copy the root `.env.example` to `.env` and fill in three passwords (letters and digits only). Compose refuses to start without them.
+2. In `backend/.env` set `DB_USERNAME=clinica_app`, `DB_PASSWORD`, `DB_OWNER_USERNAME=clinica_owner` and `DB_OWNER_PASSWORD` to match.
+3. A new table needs a block in `src/main/resources/grants.sql`, or the application cannot read it.
+
+The accounts are only created on an empty volume. To move an existing dev database to them, run `docker compose down -v` (this **deletes** the data in the volume) and start again. To keep running on the old single `clinica` account for now, set `CLINICA_GRANTS=grants-none` in `backend/.env`; the audit log is then not protected by privileges, only by the triggers and the hash chain.
+
+## Tests
+
+`./mvnw test` runs everything: unit tests, and integration tests (MockMvc against the real application and a real MySQL, never H2: triggers, constraints and grants are MySQL-specific).
+The integration tests wipe the application tables of their database, so give them a disposable one. The Docker init script creates `clinica_test` next to `clinica`. Set, in `backend/.env` or the environment:
+
+```
+CLINICA_TEST_DB_URL=jdbc:mysql://localhost:3306/clinica_test
+CLINICA_TEST_APP_PASSWORD=<password of clinica_app>
+CLINICA_TEST_OWNER_PASSWORD=<password of clinica_owner>
+```
+
+What they cover (docs/SECURITY_SPEC.md 12): the endpoint x role access matrix, generated from the controller mappings so a new endpoint without an expectation fails the build; field filtering and the doctor-patient link; sign-in, lockout and sessions with a movable clock; audit completeness, integrity (privileges, triggers, hash chain, fail-closed) and "no secrets in logs".
+Each run appends one line per test to `target/test-evidence.csv` (date, commit, environment, test, result, tester). The matrix pass rate, audit completeness and BCrypt login latency are printed at the end of the output.
+Not covered: the 15 minute idle expiry (the servlet container's job, not visible through MockMvc).
+

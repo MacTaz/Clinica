@@ -211,6 +211,7 @@ Keep all audit records; no deletion in the prototype. A formal retention policy 
 | GET | `/api/admin/audit-logs?from&to&actor&action&page&size` | ADMIN |
 | GET | `/api/admin/audit-logs/verify` | ADMIN |
 | PATCH | `/api/patients/{id}/archive`, `/restore` | RECEPTIONIST |
+| PUT | `/api/patients/{id}/medical-background` | DOCTOR, linked patients only. Body `{background}` (at most 2000 characters; blank clears it). Audited as `MEDICAL_BACKGROUND_SET` without the text |
 
 `reset-password` generates a random temporary password, returns it **once** in the response for the admin to hand over privately, sets `must_change_password=true`, and is audited (the password itself is not logged).
 
@@ -221,6 +222,7 @@ Keep all audit records; no deletion in the prototype. A formal retention policy 
 | `POST/PUT /api/patients` | RECEPTIONIST only; `medicalBackground` rejected (400) for RECEPTIONIST (pending Open decision D2). |
 | `POST /api/patients/{id}/history` | DOCTOR, linked only; add `@Valid` DTO with `@NotBlank` and `@Size(max = 2000)` (replace the raw `Map`). |
 | `DELETE /api/patients/{id}` | **Removed** (replaced by archive). |
+| `POST /api/appointments`, `PATCH /api/appointments/{id}/complete` | Never write to the patient's medical history. The visit reason stays on the appointment (and updates the patient's current ailment); doctors read it there. |
 | `GET /api/appointments` | DOCTOR gets own only. |
 | `PATCH /api/appointments/{id}/complete` | RECEPTIONIST any; DOCTOR own only. Also reject completing an appointment that is already `PAID`. |
 | Doctor DTOs and entity | `salary` removed everywhere. |

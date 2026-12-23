@@ -108,10 +108,10 @@ public class AppointmentService {
             throw new SlotUnavailableException("Patient already has an appointment at this date and time.");
         }
 
-        // If ailment specified during appointment booking, update patient ailment and history
+        // The visit reason updates the patient's current ailment and is kept on the appointment, where the doctor
+        // reads it. Booking never writes to the medical history: that is the doctor's record alone.
         if (request.ailment() != null && !request.ailment().trim().isEmpty()) {
             patient.setAilment(request.ailment().trim());
-            patient.addHistoryEntry(request.appointmentDate() + " (" + request.startTime() + " with " + doctor.getName() + "): " + request.ailment().trim());
             patientRepository.save(patient);
         }
 
