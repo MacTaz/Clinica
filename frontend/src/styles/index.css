@@ -2514,3 +2514,19 @@ body {
   outline: 2px solid var(--sidebar-text);
   outline-offset: 2px;
 }
+
+.session-warning {
+  max-width: 24rem;
+  text-align: center;
+}
+
+.session-countdown {
+  margin: 0.5rem 0;
+  font-size: 2.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.session-warning .modal-actions {
+  justify-content: center;
+}

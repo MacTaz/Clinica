@@ -11,6 +11,11 @@ export const setUnauthorizedHandler = (fn) => {
   onUnauthorized = fn;
 };
 
+let onSessionExpiry = () => {};
+export const setSessionExpiryHandler = (fn) => {
+  onSessionExpiry = fn;
+};
+
 function csrfToken() {
   return document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1];
 }
@@ -26,6 +31,9 @@ async function request(path, options = {}) {
     headers,
     credentials: "include",
   });
+
+  const expires = response.headers.get("X-Session-Expires-At");
+  if (expires) onSessionExpiry(expires, response.headers.get("Date"));
 
   // Auth endpoints report their own 401s (wrong password, no session yet).
   if (response.status === 401 && !path.startsWith("/auth/")) onUnauthorized();
