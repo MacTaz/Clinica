@@ -9,6 +9,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -20,6 +22,18 @@ import tools.jackson.databind.exc.MismatchedInputException;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(AuthFailedException.class)
+    public ResponseEntity<ApiError> handleAuthFailed(AuthFailedException ex) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ApiError(401, ex.getMessage()));
+    }
+
+    // Security exceptions thrown from controllers belong to Spring Security (401/403 handlers that also audit),
+    // not to the catch-all below, which would turn them into a 500.
+    @ExceptionHandler({AccessDeniedException.class, AuthenticationException.class})
+    public void rethrowSecurityException(RuntimeException ex) {
+        throw ex;
+    }
 
     @ExceptionHandler(InvalidRecordDataException.class)
     public ResponseEntity<ApiError> handleInvalidData(InvalidRecordDataException ex) {

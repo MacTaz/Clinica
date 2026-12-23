@@ -1,6 +1,8 @@
 services:
   mysql:
     image: mysql:8.4
+    # The app user creates the audit_log triggers; MySQL demands this while binary logging is on.
+    command: --log-bin-trust-function-creators=1
     restart: unless-stopped
     environment:
       MYSQL_DATABASE: clinica
