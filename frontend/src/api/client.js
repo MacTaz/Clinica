@@ -6,6 +6,11 @@ const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "/api";
  * handling stay in one place. Throws an Error with the backend's message
  * (see the Errors section of docs/API_CONTRACT.md) on non-2xx responses.
  */
+let onUnauthorized = () => {};
+export const setUnauthorizedHandler = (fn) => {
+  onUnauthorized = fn;
+};
+
 function csrfToken() {
   return document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1];
 }
@@ -21,6 +26,9 @@ async function request(path, options = {}) {
     headers,
     credentials: "include",
   });
+
+  // Auth endpoints report their own 401s (wrong password, no session yet).
+  if (response.status === 401 && !path.startsWith("/auth/")) onUnauthorized();
 
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { authApi } from "../../api/auth.js";
 import AuthLayout from "../../components/AuthLayout.jsx";
 
-export default function LoginScreen({ onLogin }) {
+export default function LoginScreen({ onLogin, notice }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -31,6 +31,11 @@ export default function LoginScreen({ onLogin }) {
       sub="Use your staff account. Administrators, receptionists and doctors sign in here."
     >
       <form className="login-form" onSubmit={handleSubmit} noValidate>
+          {notice && !error && (
+            <div className="login-error" role="alert">
+              {notice}
+            </div>
+          )}
           {error && (
             <div className="login-error" role="alert">
               {error}

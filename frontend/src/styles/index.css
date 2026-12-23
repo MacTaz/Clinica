@@ -2490,3 +2490,27 @@ body {
   outline: 2px solid var(--status-blue);
   outline-offset: 2px;
 }
+
+.staff-logout {
+  margin-top: 0.75rem;
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sidebar-text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.staff-logout:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.staff-logout:focus-visible {
+  outline: 2px solid var(--sidebar-text);
+  outline-offset: 2px;
+}
