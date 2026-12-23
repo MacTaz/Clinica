@@ -6,11 +6,15 @@ import com.clinica.exception.InvalidRecordDataException;
 import com.clinica.exception.ResourceInUseException;
 import com.clinica.exception.ResourceNotFoundException;
 import com.clinica.model.appointment.Appointment;
+import com.clinica.model.audit.AuditOutcome;
 import com.clinica.model.appointment.AppointmentStatus;
 import com.clinica.model.payment.Payment;
 import com.clinica.model.payment.PaymentMethod;
 import com.clinica.repository.appointment.AppointmentRepository;
 import com.clinica.repository.payment.PaymentRepository;
+import com.clinica.service.audit.Actor;
+import com.clinica.service.audit.AuditService;
+import java.util.Map;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
@@ -27,11 +31,14 @@ public class PaymentService {
 
     private final PaymentRepository paymentRepository;
     private final AppointmentRepository appointmentRepository;
+    private final AuditService audit;
 
     public PaymentService(PaymentRepository paymentRepository,
-                          AppointmentRepository appointmentRepository) {
+                          AppointmentRepository appointmentRepository,
+                          AuditService audit) {
         this.paymentRepository = paymentRepository;
         this.appointmentRepository = appointmentRepository;
+        this.audit = audit;
     }
 
     // Per API_CONTRACT.md: POST /appointments/{id}/payment → 201 + Payment, one per appointment
@@ -58,7 +65,10 @@ public class PaymentService {
         appointment.setStatus(AppointmentStatus.PAID);
         appointmentRepository.save(appointment);
 
-        return toResponse(paymentRepository.save(payment));
+        Payment saved = paymentRepository.save(payment);
+        audit.record("PAYMENT_RECORDED", AuditOutcome.SUCCESS, Actor.current(), "APPOINTMENT",
+                appointmentId.toString(), Map.of("method", request.method().name()));
+        return toResponse(saved);
     }
 
     /**
@@ -112,11 +122,13 @@ public class PaymentService {
     }
 
     // Per API_CONTRACT.md: GET /payments → 200 + Payment[]
-    @Transactional(readOnly = true)
     public List<PaymentResponse> getAllPayments() {
-        return paymentRepository.findAll().stream()
+        List<PaymentResponse> result = paymentRepository.findAll().stream()
                 .map(this::toResponse)
                 .toList();
+        audit.record("PAYMENT_LIST_VIEWED", AuditOutcome.SUCCESS, Actor.current(), null, null,
+                Map.of("count", result.size()));
+        return result;
     }
 
     // Each method requires its own fields and forbids the others' (mirrored by chk_payments_method_details)

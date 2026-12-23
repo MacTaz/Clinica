@@ -67,7 +67,7 @@ ClinicSystem/
 
 1. **Doctors** (`doctors` and `doctor_schedules` tables):
    - Extends `Person` (`name`, `age`, `contact`).
-   - Doctor fields: `id`, `salary`.
+   - Doctor fields: `id` (no salary: payroll data is not kept).
    - `doctor_schedules`: Multi-row collection (`id`, `doctor_id` FK, `day_of_week` `MONDAY`..`SUNDAY`, `start_time`, `end_time`) allowing doctors to work across multiple days and time intervals throughout the week.
 
 2. **Patients** (`patients` and `patient_medical_history` tables):
@@ -92,11 +92,11 @@ ClinicSystem/
 | Domain | Method | Endpoint | Description |
 |---|---|---|---|
 | **Patients** | `POST` | `/api/patients` | Register a new patient |
-| | `GET` | `/api/patients` | Retrieve all patients with medical history |
+| | `GET` | `/api/patients` | Retrieve patients (front desk: no medical history; doctor: linked patients with history) |
 | | `GET` | `/api/patients/{id}` | Retrieve a single patient by ID |
 | | `PUT` | `/api/patients/{id}` | Update patient profile details |
 | | `POST` | `/api/patients/{id}/history` | Append a medical history entry |
-| | `DELETE` | `/api/patients/{id}` | Delete patient (cascades history & appointments) |
+| | `PATCH` | `/api/patients/{id}/archive`, `/restore` | Archive or restore a patient (patients are never deleted) |
 | **Doctors** | `POST` | `/api/doctors` | Register a doctor with weekly schedules |
 | | `GET` | `/api/doctors` | Retrieve all doctors and their schedule blocks |
 | | `PUT` | `/api/doctors/{id}` | Update doctor profile or schedules |

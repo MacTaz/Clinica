@@ -4,8 +4,7 @@ CREATE TABLE IF NOT EXISTS doctors (
     id                 BIGINT AUTO_INCREMENT PRIMARY KEY,
     name               VARCHAR(100) NOT NULL,
     age                INT NOT NULL CHECK (age BETWEEN 0 AND 150),
-    contact            VARCHAR(30) NOT NULL,
-    salary             DECIMAL(10,2) NOT NULL CHECK (salary >= 0)
+    contact            VARCHAR(30) NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS doctor_schedules (
@@ -23,7 +22,10 @@ CREATE TABLE IF NOT EXISTS patients (
     age                INT NOT NULL CHECK (age BETWEEN 0 AND 150),
     contact            VARCHAR(30) NOT NULL,
     ailment            VARCHAR(255) NOT NULL,
-    insurance_provider VARCHAR(100) NULL
+    insurance_provider VARCHAR(100) NULL,
+    archived           BOOLEAN NOT NULL DEFAULT FALSE,
+    archived_at        DATETIME(3) NULL,
+    archived_by        BIGINT NULL
 );
 
 CREATE TABLE IF NOT EXISTS patient_medical_history (
@@ -394,3 +396,25 @@ CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log FOR EACH ROW SIGNA
 
 DROP TRIGGER IF EXISTS audit_log_no_delete;
 CREATE TRIGGER audit_log_no_delete BEFORE DELETE ON audit_log FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_log is append-only';
+
+-- ---------------------------------------------------------------------------
+-- Role-based access changes (docs/SECURITY_SPEC.md 9.3, 9.4)
+-- ---------------------------------------------------------------------------
+
+-- Patients are archived, never deleted.
+SET @ddl = IF((SELECT COUNT(*) FROM information_schema.COLUMNS
+               WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'patients' AND COLUMN_NAME = 'archived') = 0,
+              'ALTER TABLE patients ADD COLUMN archived BOOLEAN NOT NULL DEFAULT FALSE, ADD COLUMN archived_at DATETIME(3) NULL, ADD COLUMN archived_by BIGINT NULL',
+              'SELECT 1');
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+-- Data minimization: a scheduling system does not need payroll data.
+SET @ddl = IF((SELECT COUNT(*) FROM information_schema.COLUMNS
+               WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'doctors' AND COLUMN_NAME = 'salary') > 0,
+              'ALTER TABLE doctors DROP COLUMN salary',
+              'SELECT 1');
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;

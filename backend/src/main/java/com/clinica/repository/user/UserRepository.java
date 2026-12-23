@@ -32,4 +32,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     long countByRoleAndEnabled(Role role, boolean enabled);
 
     List<User> findAllByOrderByFullNameAsc();
+
+    Optional<User> findByDoctorId(Long doctorId);
 }

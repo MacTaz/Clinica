@@ -67,10 +67,10 @@ public class AuditService {
         String prevHash = head.getLastHash();
         Instant occurredAt = Instant.now(clock).truncatedTo(ChronoUnit.MILLIS);
         String detailsJson = details == null || details.isEmpty() ? null : canonicalJson(details);
-        String sessionRef = sessionId == null ? null : sha256(sessionId);
+        String sessionRef = sessionId == null ? null : sha256Hex(sessionId); // never the raw session id
 
-        String rowHash = sha256(prevHash, occurredAt.toString(), str(actor.id()), actor.username(), actor.role(),
-                action, targetType, targetId, outcome.name(), detailsJson, ip, sessionRef);
+        String rowHash = rowHash(prevHash, occurredAt, actor.id(), actor.username(), actor.role(), action, targetType,
+                targetId, outcome, detailsJson, ip, sessionRef);
 
         auditLogs.save(new AuditLog(occurredAt, actor.id(), actor.username(), actor.role(), action, targetType,
                 targetId, outcome, detailsJson, ip, sessionRef, prevHash, rowHash));
@@ -82,17 +82,34 @@ public class AuditService {
         return json.writeValueAsString(new TreeMap<>(details));
     }
 
-    private static String str(Object value) {
-        return value == null ? null : value.toString();
+    /**
+     * What MySQL's JSON column hands back is reformatted (spaces, key order), so the stored text is parsed and
+     * written out in the canonical form again before it is hashed.
+     */
+    @SuppressWarnings("unchecked")
+    String canonicalize(String storedDetails) {
+        if (storedDetails == null) {
+            return null;
+        }
+        return json.writeValueAsString(json.readValue(storedDetails, TreeMap.class));
     }
 
-    static String sha256(String... parts) {
+    /** SHA-256(prev_hash || canonical row fields), the chain link of docs/SECURITY_SPEC.md 7.5. */
+    static String rowHash(String prevHash, Instant occurredAt, Long actorUserId, String actorUsername, String actorRole,
+                          String action, String targetType, String targetId, AuditOutcome outcome, String detailsJson,
+                          String ip, String sessionRef) {
+        String[] parts = {prevHash, occurredAt.toString(), actorUserId == null ? null : actorUserId.toString(),
+                actorUsername, actorRole, action, targetType, targetId, outcome.name(), detailsJson, ip, sessionRef};
         StringBuilder joined = new StringBuilder();
         for (String part : parts) {
             joined.append(part == null ? "" : part).append(SEPARATOR);
         }
+        return sha256Hex(joined.toString());
+    }
+
+    static String sha256Hex(String text) {
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(joined.toString().getBytes(StandardCharsets.UTF_8));
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e); // every JVM ships SHA-256

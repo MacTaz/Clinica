@@ -103,10 +103,28 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/auth/keepalive", "/api/auth/logout").authenticated()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        // Until role filtering and doctor-link checks land (spec section 15, step 5) only the
-                        // receptionist reaches clinic data, so nothing leaks to a doctor or an admin by accident.
-                        .requestMatchers("/api/patients/**", "/api/doctors/**", "/api/appointments/**",
-                                "/api/payments/**").hasRole("RECEPTIONIST")
+                        // Clinic data (docs/SECURITY_SPEC.md 4). Each endpoint is listed on its own; the
+                        // object-level checks (a doctor's linked patients and own appointments) live in the services.
+                        .requestMatchers(HttpMethod.GET, "/api/patients", "/api/patients/{id}")
+                                .hasAnyRole("RECEPTIONIST", "DOCTOR")
+                        .requestMatchers(HttpMethod.POST, "/api/patients").hasRole("RECEPTIONIST")
+                        .requestMatchers(HttpMethod.PUT, "/api/patients/{id}").hasRole("RECEPTIONIST")
+                        .requestMatchers(HttpMethod.PATCH, "/api/patients/{id}/archive", "/api/patients/{id}/restore")
+                                .hasRole("RECEPTIONIST")
+                        .requestMatchers(HttpMethod.POST, "/api/patients/{id}/history").hasRole("DOCTOR")
+                        .requestMatchers(HttpMethod.PUT, "/api/patients/{id}/medical-background").hasRole("DOCTOR")
+                        .requestMatchers(HttpMethod.GET, "/api/doctors").hasAnyRole("RECEPTIONIST", "DOCTOR")
+                        .requestMatchers(HttpMethod.POST, "/api/doctors").hasRole("RECEPTIONIST")
+                        .requestMatchers(HttpMethod.PUT, "/api/doctors/{id}").hasRole("RECEPTIONIST")
+                        .requestMatchers(HttpMethod.DELETE, "/api/doctors/{id}").hasRole("RECEPTIONIST")
+                        .requestMatchers(HttpMethod.GET, "/api/appointments").hasAnyRole("RECEPTIONIST", "DOCTOR")
+                        .requestMatchers(HttpMethod.PATCH, "/api/appointments/{id}/complete")
+                                .hasAnyRole("RECEPTIONIST", "DOCTOR")
+                        .requestMatchers(HttpMethod.GET, "/api/appointments/availability").hasRole("RECEPTIONIST")
+                        .requestMatchers(HttpMethod.POST, "/api/appointments").hasRole("RECEPTIONIST")
+                        .requestMatchers(HttpMethod.DELETE, "/api/appointments/{id}").hasRole("RECEPTIONIST")
+                        .requestMatchers(HttpMethod.POST, "/api/appointments/{id}/payment").hasRole("RECEPTIONIST")
+                        .requestMatchers(HttpMethod.GET, "/api/payments").hasRole("RECEPTIONIST")
                         .anyRequest().denyAll());
         return http.build();
     }

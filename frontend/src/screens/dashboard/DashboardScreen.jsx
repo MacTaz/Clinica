@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getAppointments, completeAppointment, cancelAppointment } from "../../api/appointments.js";
 import { getPatients } from "../../api/patients.js";
+import { useAuth } from "../../auth/AuthContext.jsx";
 import { getDoctors } from "../../api/doctors.js";
 import { getDoctorScheduleStatus, setDoctorScheduleStatus, statusToSlug, STATUS_OPTIONS } from "../../utils/doctorStatus.js";
 import LoadingSpinner from "../../components/LoadingSpinner.jsx";
@@ -36,6 +37,9 @@ function toDateStr(year, month, day) {
 }
 
 export default function DashboardScreen() {
+  // A doctor sees their own appointments and can mark them completed; booking and cancelling are the front desk's.
+  const { user } = useAuth();
+  const isDoctor = user.role === "DOCTOR";
   const [appointments, setAppointments] = useState([]);
   const [doctors, setDoctors] = useState([]);
   const [patients, setPatients] = useState([]);
@@ -270,18 +274,18 @@ export default function DashboardScreen() {
                             >
                               <option value="SCHEDULED">Scheduled</option>
                               <option value="COMPLETED">Mark Completed</option>
-                              <option value="CANCEL">✕ Cancel</option>
+                              {!isDoctor && <option value="CANCEL">✕ Cancel</option>}
                             </select>
                           ) : isCompleted ? (
                             <select
                               className="status-dropdown-select status-completed"
                               value="COMPLETED"
-                              disabled={actioningId === appt.id}
+                              disabled={actioningId === appt.id || isDoctor}
                               onChange={(e) => handleStatusChange(appt.id, e.target.value)}
                               title="Completed — ready for payment in Payments tab"
                             >
                               <option value="COMPLETED">Completed</option>
-                              <option value="CANCEL">✕ Cancel</option>
+                              {!isDoctor && <option value="CANCEL">✕ Cancel</option>}
                             </select>
                           ) : (
                             <span className="status-paid" title="Payment settled">

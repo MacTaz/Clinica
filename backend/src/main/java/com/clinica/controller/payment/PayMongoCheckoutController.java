@@ -1,5 +1,6 @@
 package com.clinica.controller.payment;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import com.clinica.dto.payment.paymongo.PayMongoWebhookPayload;
 import com.clinica.service.payment.PayMongoPaymentService;
 import java.util.Map;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
  * accidental CORS policy changes. If your CORS config covers /api/webhooks/**
  * that is fine — PayMongo doesn't use a browser, so CORS is irrelevant here.
  */
+@ConditionalOnProperty(name = "clinica.paymongo.enabled", havingValue = "true")
 @RestController
 public class PayMongoCheckoutController {
 

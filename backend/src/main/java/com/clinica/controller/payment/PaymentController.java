@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,12 +29,14 @@ public class PaymentController {
     }
 
     @PostMapping("/api/appointments/{id}/payment")
+    @PreAuthorize("hasRole('RECEPTIONIST')")
     public ResponseEntity<PaymentResponse> recordPayment(
             @PathVariable("id") Long appointmentId, @Valid @RequestBody PaymentRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(paymentService.recordPayment(appointmentId, request));
     }
 
     @GetMapping("/api/payments")
+    @PreAuthorize("hasRole('RECEPTIONIST')")
     public List<PaymentResponse> getAllPayments() {
         return paymentService.getAllPayments();
     }

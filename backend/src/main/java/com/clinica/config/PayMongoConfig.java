@@ -1,5 +1,6 @@
 package com.clinica.config;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,6 +17,7 @@ import org.springframework.web.client.RestClient;
  *
  * The bean is only used when PAYMONGO_SECRET_KEY is set.
  */
+@ConditionalOnProperty(name = "clinica.paymongo.enabled", havingValue = "true")
 @Configuration
 public class PayMongoConfig {
 

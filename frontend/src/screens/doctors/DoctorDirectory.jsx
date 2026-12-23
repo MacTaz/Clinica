@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useAuth } from "../../auth/AuthContext.jsx";
 import { getDoctors, registerDoctor, updateDoctor, deleteDoctor } from "../../api/doctors.js";
 import { getDoctorScheduleStatus, setDoctorScheduleStatus, statusToSlug, STATUS_OPTIONS } from "../../utils/doctorStatus.js";
 import LoadingSpinner from "../../components/LoadingSpinner.jsx";
@@ -63,6 +64,9 @@ function findScheduleConflicts(schedules) {
 const JAVA_DAY_NAMES = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
 
 export default function DoctorDirectory() {
+  // Doctors may read the directory; registering, editing and deleting are the front desk's.
+  const { user } = useAuth();
+  const isDoctor = user.role === "DOCTOR";
   const currentDayName = JAVA_DAY_NAMES[new Date().getDay()];
   const [selectedDayFilter, setSelectedDayFilter] = useState(currentDayName);
   const [doctors, setDoctors] = useState(null);
@@ -247,7 +251,6 @@ export default function DoctorDirectory() {
       name: formattedName,
       age: parseInt(formData.age, 10),
       contact: formData.contact,
-      salary: 0,
       schedules: formData.schedules.map((s) => ({
         dayOfWeek: s.dayOfWeek,
         startTime: s.startTime.length === 5 ? `${s.startTime}:00` : s.startTime,
@@ -328,9 +331,11 @@ export default function DoctorDirectory() {
           <h2>Doctors Directory</h2>
           <p className="section-subtext">Manage registered doctors, consultation hours, and weekly duty schedules.</p>
         </div>
-        <button className="primary-btn" onClick={handleOpenRegisterModal}>
-          + Register Doctor
-        </button>
+        {!isDoctor && (
+          <button className="primary-btn" onClick={handleOpenRegisterModal}>
+            + Register Doctor
+          </button>
+        )}
       </div>
 
       {error && <ErrorBanner message={error} />}
@@ -376,20 +381,24 @@ export default function DoctorDirectory() {
                     <tr
                       key={d.id}
                       className="clickable-row"
-                      onClick={() => handleOpenEditDoctorModal(d)}
-                      title={`Click to edit ${d.name}'s profile and duty schedule`}
+                      onClick={isDoctor ? undefined : () => handleOpenEditDoctorModal(d)}
+                      title={isDoctor ? undefined : `Click to edit ${d.name}'s profile and duty schedule`}
                     >
                       <td className="cell-doctor-name">
-                        <button
-                          type="button"
-                          className="doctor-name-clickable"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenEditDoctorModal(d);
-                          }}
-                        >
-                          {d.name}
-                        </button>
+                        {isDoctor ? (
+                          d.name
+                        ) : (
+                          <button
+                            type="button"
+                            className="doctor-name-clickable"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenEditDoctorModal(d);
+                            }}
+                          >
+                            {d.name}
+                          </button>
+                        )}
                       </td>
                       <td>{d.age}</td>
                       <td>{d.contact}</td>

@@ -5,11 +5,17 @@ import com.clinica.dto.doctor.DoctorResponse;
 import com.clinica.exception.InvalidRecordDataException;
 import com.clinica.exception.ResourceInUseException;
 import com.clinica.exception.ResourceNotFoundException;
+import com.clinica.model.audit.AuditOutcome;
 import com.clinica.model.doctor.Doctor;
+import com.clinica.repository.user.UserRepository;
+import com.clinica.service.audit.Actor;
+import com.clinica.service.audit.AuditService;
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.Objects;
 import com.clinica.model.doctor.DoctorSchedule;
 import com.clinica.repository.appointment.AppointmentRepository;
 import com.clinica.repository.doctor.DoctorRepository;
-import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.util.List;
@@ -27,11 +33,17 @@ public class DoctorService {
 
     private final DoctorRepository doctorRepository;
     private final AppointmentRepository appointmentRepository;
+    private final UserRepository userRepository;
+    private final AuditService audit;
 
     public DoctorService(DoctorRepository doctorRepository,
-                         AppointmentRepository appointmentRepository) {
+                         AppointmentRepository appointmentRepository,
+                         UserRepository userRepository,
+                         AuditService audit) {
         this.doctorRepository = doctorRepository;
         this.appointmentRepository = appointmentRepository;
+        this.userRepository = userRepository;
+        this.audit = audit;
     }
 
     /**
@@ -49,10 +61,6 @@ public class DoctorService {
         if (request.age() < 0 || request.age() > 150) {
             throw new InvalidRecordDataException("Age must be between 0 and 150.");
         }
-        if (request.salary() != null && request.salary().compareTo(BigDecimal.ZERO) < 0) {
-            throw new InvalidRecordDataException("Salary cannot be negative.");
-        }
-
         String cleanName = normalizeName(request.name());
         String cleanContact = normalizeContact(request.contact());
 
@@ -69,7 +77,6 @@ public class DoctorService {
         doctor.setName(cleanName);
         doctor.setAge(request.age());             // Person.setAge validates 0–150
         doctor.setContact(cleanContact);
-        doctor.setSalary(request.salary());       // Doctor.setSalary validates >= 0
 
         List<DoctorSchedule> schedules = request.schedules().stream().map(s -> {
             DoctorSchedule schedule = new DoctorSchedule();
@@ -99,14 +106,18 @@ public class DoctorService {
 
         // setSchedule links the bidirectional doctor <-> schedule relationship
         doctor.setSchedule(schedules);
-        return toResponse(doctorRepository.save(doctor));
+        Doctor saved = doctorRepository.save(doctor);
+        audit.record("DOCTOR_CREATED", AuditOutcome.SUCCESS, Actor.current(), "DOCTOR", saved.getId().toString(), null);
+        return toResponse(saved);
     }
 
-    @Transactional(readOnly = true)
     public List<DoctorResponse> getAllDoctors() {
-        return doctorRepository.findAll().stream()
+        List<DoctorResponse> result = doctorRepository.findAll().stream()
                 .map(this::toResponse)
                 .collect(Collectors.toList());
+        audit.record("DOCTOR_LIST_VIEWED", AuditOutcome.SUCCESS, Actor.current(), null, null,
+                Map.of("count", result.size()));
+        return result;
     }
 
     public DoctorResponse updateDoctor(Long id, DoctorRequest request) {
@@ -134,24 +145,23 @@ public class DoctorService {
                     "Another doctor with name '" + targetName + "' and contact '" + targetContact + "' already exists.");
         }
 
+        List<String> changed = new ArrayList<>();
         if (request.name() != null && !request.name().trim().isEmpty()) {
+            if (!Objects.equals(doctor.getName(), targetName)) changed.add("name");
             doctor.setName(targetName);
         }
         if (request.age() > 0) {
             if (request.age() > 150) {
                 throw new InvalidRecordDataException("Age must be between 0 and 150.");
             }
+            if (doctor.getAge() != request.age()) changed.add("age");
             doctor.setAge(request.age());
         }
         if (request.contact() != null && !request.contact().trim().isEmpty()) {
+            if (!Objects.equals(doctor.getContact(), targetContact)) changed.add("contact");
             doctor.setContact(targetContact);
         }
-        if (request.salary() != null) {
-            if (request.salary().compareTo(BigDecimal.ZERO) < 0) {
-                throw new InvalidRecordDataException("Salary cannot be negative.");
-            }
-            doctor.setSalary(request.salary());
-        }
+        boolean scheduleChanged = false;
 
         if (request.schedules() != null) {
             List<DoctorSchedule> schedules = request.schedules().stream().map(s -> {
@@ -179,10 +189,25 @@ public class DoctorService {
                     }
                 }
             }
+            java.util.Set<String> before = doctor.getSchedule().stream()
+                    .map(s -> s.getDayOfWeek() + " " + s.getStartTime() + " " + s.getEndTime())
+                    .collect(Collectors.toSet());
+            java.util.Set<String> after = schedules.stream()
+                    .map(s -> s.getDayOfWeek() + " " + s.getStartTime() + " " + s.getEndTime())
+                    .collect(Collectors.toSet());
+            scheduleChanged = !before.equals(after);
             doctor.setSchedule(schedules);
         }
 
-        return toResponse(doctorRepository.save(doctor));
+        Doctor saved = doctorRepository.save(doctor);
+        String target = id.toString();
+        if (!changed.isEmpty()) {
+            audit.record("DOCTOR_UPDATED", AuditOutcome.SUCCESS, Actor.current(), "DOCTOR", target, Map.of("fields", changed));
+        }
+        if (scheduleChanged) {
+            audit.record("DOCTOR_SCHEDULE_CHANGED", AuditOutcome.SUCCESS, Actor.current(), "DOCTOR", target, null);
+        }
+        return toResponse(saved);
     }
 
     public void deleteDoctor(Long id) {
@@ -193,7 +218,14 @@ public class DoctorService {
         if (appointmentRepository.existsByDoctorId(id)) {
             throw new ResourceInUseException("Cannot delete doctor with existing appointments.");
         }
+        // A doctor account without a doctor record would be left dangling: switch it off (spec 9.1).
+        userRepository.findByDoctorId(id).ifPresent(account -> {
+            account.setEnabled(false);
+            audit.record("USER_DISABLED", AuditOutcome.SUCCESS, Actor.current(), "USER", account.getId().toString(),
+                    Map.of("reason", "doctor_deleted"));
+        });
         doctorRepository.delete(doctor);
+        audit.record("DOCTOR_DELETED", AuditOutcome.SUCCESS, Actor.current(), "DOCTOR", id.toString(), null);
     }
 
     // Converts a saved Doctor entity to the response DTO sent to the frontend.
@@ -212,7 +244,6 @@ public class DoctorService {
                 doctor.getName(),
                 doctor.getAge(),
                 doctor.getContact(),
-                doctor.getSalary(),
                 scheduleBlocks
         );
     }

@@ -10,7 +10,6 @@ classes, and in the API contract — this is what keeps both sides in sync.
 | name | VARCHAR(100) | required |
 | age | INT | 0–150 |
 | contact | VARCHAR(30) | required |
-| salary | DECIMAL(10,2) | not negative |
 
 ## doctor_schedules
 | Column | Type | Notes |
@@ -30,6 +29,9 @@ classes, and in the API contract — this is what keeps both sides in sync.
 | contact | VARCHAR(30) | required |
 | ailment | VARCHAR(255) | required |
 | insurance_provider | VARCHAR(100) | optional |
+| archived | BOOLEAN | default FALSE; patients are archived, never deleted |
+| archived_at | DATETIME(3) | optional |
+| archived_by | BIGINT | optional; id of the user who archived |
 
 ## patient_medical_history
 | Column | Type | Notes |

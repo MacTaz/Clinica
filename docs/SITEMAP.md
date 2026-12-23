@@ -35,7 +35,7 @@ Clinica Management System
 │   ├── Patients Directory View
 │   │   ├── Search bar for patients (by name, contact, ailment)
 │   │   ├── Directory table (Name, Age, Contact, Current / Last Ailment, Insurance, Actions)
-│   │   └── Action: Edit Patient, Delete Patient (`DELETE /api/patients/{id}`)
+│   │   └── Action: Edit Patient, Archive / Restore Patient (`PATCH /api/patients/{id}/archive`)
 │   └── "+ Register Patient" Modal Flow
 │       ├── Fields: Full Name, Age (0–150), Contact Number, Insurance Provider
 │       └── Submit action (`POST /api/patients`)
