@@ -2,6 +2,7 @@ package com.clinica.model.patient;
 
 import com.clinica.model.Person;
 import jakarta.persistence.*;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,6 +15,15 @@ public class Patient extends Person {
 
     @Column(name = "insurance_provider", length = 100)
     private String insuranceProvider; // Optional; null = none / uninsured
+
+    @Column(nullable = false)
+    private boolean archived;
+
+    @Column(name = "archived_at")
+    private Instant archivedAt;
+
+    @Column(name = "archived_by")
+    private Long archivedBy;
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(
@@ -36,6 +46,20 @@ public class Patient extends Person {
     public void setInsuranceProvider(String insuranceProvider) {
         this.insuranceProvider = (insuranceProvider != null && !insuranceProvider.trim().isEmpty())
                 ? insuranceProvider.trim() : null;
+    }
+
+    public boolean isArchived() { return archived; }
+
+    public void archive(Long byUserId, Instant at) {
+        this.archived = true;
+        this.archivedAt = at;
+        this.archivedBy = byUserId;
+    }
+
+    public void restore() {
+        this.archived = false;
+        this.archivedAt = null;
+        this.archivedBy = null;
     }
 
     public List<String> getMedicalHistory() {

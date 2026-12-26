@@ -15,11 +15,13 @@ All request/response bodies are JSON. Dates are `YYYY-MM-DD`, times are
 | Method | Endpoint | Body | Success | Notes |
 |---|---|---|---|---|
 | POST | `/patients` | `{name, age, contact, [ailment], [insuranceProvider]}` | 201 + Patient | ailment is optional on initial registration |
-| GET | `/patients` | — | 200 + Patient[] | list all patients with medical history |
-| GET | `/patients/{id}` | — | 200 + Patient | retrieve single patient by id |
+| GET | `/patients` | — | 200 + Patient[] | front desk: non-archived patients (`?archived=true` for archived), no medical history; doctor: linked patients only, with history |
+| GET | `/patients/{id}` | — | 200 + Patient | front desk: no medical history; doctor: linked patients only (403 otherwise), with history |
 | PUT | `/patients/{id}` | `{name, age, contact, [ailment], [insuranceProvider]}` | 200 + Patient | update patient details |
-| POST | `/patients/{id}/history` | `{entry}` | 201 + Patient | appends a medical history entry |
-| DELETE | `/patients/{id}` | — | 204 | cascades history + appointments |
+| POST | `/patients/{id}/history` | `{entry}` | 201 + Patient | doctor only, linked patient; `entry` 1-2000 characters |
+| PUT | `/patients/{id}/medical-background` | `{background}` | 200 + Patient | doctor only, linked patient; blank clears it |
+| PATCH | `/patients/{id}/archive` | — | 200 + Patient | front desk; replaces delete |
+| PATCH | `/patients/{id}/restore` | — | 200 + Patient | front desk |
 
 **Patient** shape:
 ```json
@@ -32,15 +34,14 @@ All request/response bodies are JSON. Dates are `YYYY-MM-DD`, times are
 
 | Method | Endpoint | Body | Success | Notes |
 |---|---|---|---|---|
-| POST | `/doctors` | `{name, age, contact, salary, schedules}` | 201 + Doctor | |
+| POST | `/doctors` | `{name, age, contact, schedules}` | 201 + Doctor | |
 | GET | `/doctors` | — | 200 + Doctor[] | |
-| PUT | `/doctors/{id}` | `{name, age, contact, salary, schedules}` | 200 + Doctor | updates doctor details or schedules |
+| PUT | `/doctors/{id}` | `{name, age, contact, schedules}` | 200 + Doctor | updates doctor details or schedules |
 | DELETE | `/doctors/{id}` | — | 204 | 409 if the doctor still has appointments |
 
 **Doctor** shape:
 ```json
 { "id": 1, "name": "Dr. Reyes", "age": 41, "contact": "0917...",
-  "salary": 45000.00,
   "schedules": [ { "id": 1, "dayOfWeek": "MONDAY", "startTime": "09:00", "endTime": "12:00" } ] }
 ```
 

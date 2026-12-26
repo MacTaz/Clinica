@@ -1,4 +1,4 @@
-const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080/api";
+const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "/api";
 
 /**
  * Thin fetch wrapper — every screen goes through this (via the api/*.js
@@ -6,11 +6,37 @@ const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080/api
  * handling stay in one place. Throws an Error with the backend's message
  * (see the Errors section of docs/API_CONTRACT.md) on non-2xx responses.
  */
+let onUnauthorized = () => {};
+export const setUnauthorizedHandler = (fn) => {
+  onUnauthorized = fn;
+};
+
+let onSessionExpiry = () => {};
+export const setSessionExpiryHandler = (fn) => {
+  onSessionExpiry = fn;
+};
+
+function csrfToken() {
+  return document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1];
+}
+
 async function request(path, options = {}) {
+  const headers = { "Content-Type": "application/json", ...options.headers };
+  const token = csrfToken();
+  if (token && options.method && options.method !== "GET") {
+    headers["X-XSRF-TOKEN"] = decodeURIComponent(token);
+  }
   const response = await fetch(`${BASE_URL}${path}`, {
-    headers: { "Content-Type": "application/json", ...options.headers },
     ...options,
+    headers,
+    credentials: "include",
   });
+
+  const expires = response.headers.get("X-Session-Expires-At");
+  if (expires) onSessionExpiry(expires, response.headers.get("Date"));
+
+  // Auth endpoints report their own 401s (wrong password, no session yet).
+  if (response.status === 401 && !path.startsWith("/auth/")) onUnauthorized();
 
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));

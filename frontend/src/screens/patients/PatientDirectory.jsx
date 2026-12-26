@@ -1,5 +1,14 @@
 import { useEffect, useState } from "react";
-import { getPatients, registerPatient, updatePatient, deletePatient } from "../../api/patients.js";
+import {
+  getPatients,
+  registerPatient,
+  updatePatient,
+  archivePatient,
+  restorePatient,
+  addMedicalHistory,
+  setMedicalBackground,
+} from "../../api/patients.js";
+import { useAuth } from "../../auth/AuthContext.jsx";
 import { getAppointments } from "../../api/appointments.js";
 import LoadingSpinner from "../../components/LoadingSpinner.jsx";
 import ErrorBanner from "../../components/ErrorBanner.jsx";
@@ -25,6 +34,14 @@ function formatDate(dateStr) {
 }
 
 export default function PatientDirectory() {
+  // Doctors read and write clinical notes for their linked patients; the front desk manages demographics and
+  // never sees medical history (the server does not send it). Hiding things here is UX, the server enforces it.
+  const { user } = useAuth();
+  const isDoctor = user.role === "DOCTOR";
+  const [showArchived, setShowArchived] = useState(false);
+  const [noteDraft, setNoteDraft] = useState("");
+  const [backgroundDraft, setBackgroundDraft] = useState(null); // null = not editing
+  const [savingNote, setSavingNote] = useState(false);
   const [patients, setPatients] = useState(null);
   const [appointments, setAppointments] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
@@ -39,7 +56,6 @@ export default function PatientDirectory() {
     age: "",
     contact: "",
     insuranceProvider: "",
-    medicalBackground: "",
   };
   const [formData, setFormData] = useState(INITIAL_FORM_STATE);
   const [editFormData, setEditFormData] = useState(INITIAL_FORM_STATE);
@@ -48,7 +64,7 @@ export default function PatientDirectory() {
   const [editError, setEditError] = useState(null);
 
   function loadData() {
-    Promise.all([getPatients(), getAppointments().catch(() => [])])
+    Promise.all([getPatients(showArchived), getAppointments().catch(() => [])])
       .then(([pats, appts]) => {
         setPatients(pats);
         setAppointments(appts || []);
@@ -59,7 +75,7 @@ export default function PatientDirectory() {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [showArchived]);
 
   function handleCloseRegisterModal() {
     setShowModal(false);
@@ -70,6 +86,8 @@ export default function PatientDirectory() {
     setSelectedPatientForHistory(null);
     setIsEditingPatient(false);
     setEditError(null);
+    setNoteDraft("");
+    setBackgroundDraft(null);
   }
 
   function handleStartEdit() {
@@ -83,7 +101,6 @@ export default function PatientDirectory() {
       age: String(selectedPatientForHistory.age ?? ""),
       contact: selectedPatientForHistory.contact || "",
       insuranceProvider: selectedPatientForHistory.insuranceProvider || "",
-      medicalBackground: getPatientBackground(selectedPatientForHistory) || "",
     });
     setEditError(null);
     setIsEditingPatient(true);
@@ -100,7 +117,6 @@ export default function PatientDirectory() {
         age: parseInt(formData.age, 10),
         contact: formData.contact.trim(),
         insuranceProvider: formData.insuranceProvider.trim() || null,
-        medicalBackground: formData.medicalBackground.trim() || null,
       });
       handleCloseRegisterModal();
       loadData();
@@ -126,7 +142,6 @@ export default function PatientDirectory() {
         age: parseInt(editFormData.age, 10),
         contact: editFormData.contact.trim(),
         insuranceProvider: editFormData.insuranceProvider.trim() || null,
-        medicalBackground: editFormData.medicalBackground.trim() || null,
       });
       setIsEditingPatient(false);
       setSelectedPatientForHistory(updated);
@@ -138,14 +153,47 @@ export default function PatientDirectory() {
     }
   }
 
-  async function handleDelete(id) {
-    if (!window.confirm("Are you sure you want to delete this patient? This will also remove their associated appointment records.")) return;
+  async function handleArchiveToggle(patient) {
+    if (!patient.archived && !window.confirm("Archive this patient? They will be hidden from the list and cannot be booked until restored. Their records are kept.")) return;
     try {
-      await deletePatient(id);
+      if (patient.archived) await restorePatient(patient.id);
+      else await archivePatient(patient.id);
       handleClosePatientModal();
       loadData();
     } catch (err) {
       setError(err.message);
+    }
+  }
+
+  async function handleAddNote(e) {
+    e.preventDefault();
+    try {
+      setSavingNote(true);
+      setEditError(null);
+      const updated = await addMedicalHistory(selectedPatientForHistory.id, noteDraft.trim());
+      setSelectedPatientForHistory(updated);
+      setNoteDraft("");
+      loadData();
+    } catch (err) {
+      setEditError(err.message);
+    } finally {
+      setSavingNote(false);
+    }
+  }
+
+  async function handleSaveBackground(e) {
+    e.preventDefault();
+    try {
+      setSavingNote(true);
+      setEditError(null);
+      const updated = await setMedicalBackground(selectedPatientForHistory.id, backgroundDraft.trim());
+      setSelectedPatientForHistory(updated);
+      setBackgroundDraft(null);
+      loadData();
+    } catch (err) {
+      setEditError(err.message);
+    } finally {
+      setSavingNote(false);
     }
   }
 
@@ -166,7 +214,7 @@ export default function PatientDirectory() {
 
   const filteredPatients = patients.filter((p) => {
     const q = searchTerm.toLowerCase();
-    const bg = getPatientBackground(p);
+    const bg = isDoctor ? getPatientBackground(p) : null;
     const matchesBg = bg && bg.toLowerCase().includes(q);
     return (
       (p.name && p.name.toLowerCase().includes(q)) ||
@@ -182,17 +230,26 @@ export default function PatientDirectory() {
     : [];
 
   const selectedBackground = getPatientBackground(selectedPatientForHistory);
+  const noteEntries = (selectedPatientForHistory?.medicalHistory ?? []).filter(
+    (h) => !h.startsWith("Medical Background:") && !h.startsWith("Initial Background:")
+  );
 
   return (
     <section className="section-container">
       <div className="section-header-row">
         <div>
           <h2>Patients Directory</h2>
-          <p className="section-subtext">Register patients with medical background descriptions, or click any patient to view their appointment history.</p>
+          <p className="section-subtext">
+            {isDoctor
+              ? "Patients you have an appointment with. Click a patient to read or add clinical notes."
+              : "Register patients and keep their contact details up to date. Click any patient to view their appointment history."}
+          </p>
         </div>
-        <button className="primary-btn" onClick={() => setShowModal(true)}>
-          + Register Patient
-        </button>
+        {!isDoctor && (
+          <button className="primary-btn" onClick={() => setShowModal(true)}>
+            + Register Patient
+          </button>
+        )}
       </div>
 
       {error && <ErrorBanner message={error} />}
@@ -203,10 +260,16 @@ export default function PatientDirectory() {
           <input
             type="text"
             className="search-input"
-            placeholder="Search patient by name, contact, medical background, or insurer..."
+            placeholder={isDoctor ? "Search patient by name, contact, medical background, or insurer..." : "Search patient by name, contact, or insurer..."}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
+          {!isDoctor && (
+            <label className="archived-toggle">
+              <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+              Show archived patients
+            </label>
+          )}
           {searchTerm && (
             <button className="clear-search-btn" onClick={() => setSearchTerm("")}>
               ✕ Clear
@@ -215,26 +278,26 @@ export default function PatientDirectory() {
         </div>
 
         {patients.length === 0 ? (
-          <p className="empty-notice">No patients registered yet. Click "+ Register Patient" to add one.</p>
+          <p className="empty-notice">
+            {isDoctor
+              ? "No patients yet. Patients appear here once an appointment is booked with you."
+              : showArchived
+                ? "No archived patients."
+                : 'No patients registered yet. Click "+ Register Patient" to add one.'}
+          </p>
         ) : filteredPatients.length === 0 ? (
           <p className="empty-notice">No registered patients found matching "{searchTerm}".</p>
         ) : (
           <div className="table-responsive">
             <table className="dash-table">
-              <colgroup>
-                <col style={{ width: "24%" }} />
-                <col style={{ width: "10%" }} />
-                <col style={{ width: "18%" }} />
-                <col style={{ width: "30%" }} />
-                <col style={{ width: "18%" }} />
-              </colgroup>
               <thead>
                 <tr>
                   <th>Name</th>
                   <th>Age</th>
                   <th>Contact</th>
-                  <th>Medical Background</th>
+                  {isDoctor && <th>Medical Background</th>}
                   <th>Health Insurance</th>
+                  {showArchived && <th>Status</th>}
                 </tr>
               </thead>
               <tbody>
@@ -255,7 +318,7 @@ export default function PatientDirectory() {
                       </td>
                       <td>{p.age}</td>
                       <td>{p.contact}</td>
-                      <td>{bg ? bg : <span className="text-muted">—</span>}</td>
+                      {isDoctor && <td>{bg ? bg : <span className="text-muted">—</span>}</td>}
                       <td>
                         {p.insuranceProvider ? (
                           <span className="insurance-tag">🛡 {p.insuranceProvider}</span>
@@ -263,6 +326,7 @@ export default function PatientDirectory() {
                           <span className="text-muted">—</span>
                         )}
                       </td>
+                      {showArchived && <td>{p.archived ? "Archived" : "Active"}</td>}
                     </tr>
                   );
                 })}
@@ -279,7 +343,7 @@ export default function PatientDirectory() {
             <div className="modal-header">
               <div>
                 <h3>Register New Patient</h3>
-                <span className="section-subtext">Fill in the patient's personal and medical details below.</span>
+                <span className="section-subtext">Fill in the patient's personal details below.</span>
               </div>
               <button className="modal-close-btn" onClick={handleCloseRegisterModal}>✕</button>
             </div>
@@ -353,19 +417,6 @@ export default function PatientDirectory() {
                   />
                   <span className="field-hint">Leave blank if uninsured / self-pay.</span>
                 </div>
-              </div>
-
-              {/* Row 3: Medical background — full width */}
-              <p className="form-section-label">Medical Notes</p>
-              <div className="form-group">
-                <label>Medical Background / Notes <span className="optional-label">(optional)</span></label>
-                <textarea
-                  rows="3"
-                  placeholder="e.g. Asthma since childhood, allergic to penicillin, hypertension history"
-                  value={formData.medicalBackground}
-                  onChange={(e) => setFormData({ ...formData, medicalBackground: e.target.value })}
-                />
-                <span className="field-hint">Pre-existing conditions, allergies, or background notes.</span>
               </div>
 
               <div className="modal-actions" style={{ paddingTop: "0.75rem", borderTop: "1px solid var(--border-light)" }}>
@@ -469,27 +520,7 @@ export default function PatientDirectory() {
                     <span className="field-hint">Leave blank if uninsured / self-pay.</span>
                   </div>
                 </div>
-                <p className="form-section-label">Medical Notes</p>
-                <div className="form-group">
-                  <label>Medical Background / Notes <span className="optional-label">(optional)</span></label>
-                  <textarea
-                    rows="3"
-                    placeholder="e.g. Asthma since childhood, allergic to penicillin, hypertension history"
-                    value={editFormData.medicalBackground}
-                    onChange={(e) => setEditFormData({ ...editFormData, medicalBackground: e.target.value })}
-                  />
-                  <span className="field-hint">Pre-existing conditions, allergies, and patient notes.</span>
-                </div>
-
-                <div className="modal-actions" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: "0.75rem", borderTop: "1px solid var(--border-light)" }}>
-                  <button
-                    type="button"
-                    className="danger-btn"
-                    onClick={() => handleDelete(selectedPatientForHistory.id)}
-                    title="Delete this patient record"
-                  >
-                    Delete Patient
-                  </button>
+                <div className="modal-actions" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", paddingTop: "0.75rem", borderTop: "1px solid var(--border-light)" }}>
                   <div style={{ display: "flex", gap: "0.6rem" }}>
                     <button
                       type="button"
@@ -535,10 +566,67 @@ export default function PatientDirectory() {
                   </div>
                 </div>
 
-                <div className="patient-background-box">
-                  <span className="stat-label">📋 Pre-existing Medical Background:</span>
-                  <p>{selectedBackground ? selectedBackground : <span className="text-muted">No pre-existing conditions or notes recorded on registration.</span>}</p>
-                </div>
+                {isDoctor && (
+                  <>
+                    <div className="patient-background-box">
+                      <span className="stat-label">📋 Pre-existing Medical Background:</span>
+                      {backgroundDraft === null ? (
+                        <>
+                          <p>{selectedBackground ? selectedBackground : <span className="text-muted">No background recorded yet.</span>}</p>
+                          <button type="button" className="secondary-btn-sm" onClick={() => setBackgroundDraft(selectedBackground || "")}>
+                            {selectedBackground ? "Edit background" : "Add background"}
+                          </button>
+                        </>
+                      ) : (
+                        <form onSubmit={handleSaveBackground} className="form-layout">
+                          <textarea
+                            rows="3"
+                            maxLength={2000}
+                            aria-label="Medical background"
+                            value={backgroundDraft}
+                            onChange={(e) => setBackgroundDraft(e.target.value)}
+                          />
+                          <div className="modal-actions">
+                            <button type="button" className="secondary-btn" onClick={() => setBackgroundDraft(null)}>
+                              Cancel
+                            </button>
+                            <button type="submit" className="primary-btn" disabled={savingNote}>
+                              {savingNote ? "Saving…" : "Save background"}
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
+
+                    <div className="history-section">
+                      <h4 className="history-section-title">Clinical Notes</h4>
+                      {noteEntries.length === 0 ? (
+                        <p className="text-muted">No notes yet.</p>
+                      ) : (
+                        <ul className="clinical-notes">
+                          {noteEntries.map((entry, i) => (
+                            <li key={i}>{entry}</li>
+                          ))}
+                        </ul>
+                      )}
+                      <form onSubmit={handleAddNote} className="form-layout">
+                        <textarea
+                          rows="2"
+                          maxLength={2000}
+                          aria-label="New clinical note"
+                          placeholder="Add a clinical note"
+                          value={noteDraft}
+                          onChange={(e) => setNoteDraft(e.target.value)}
+                        />
+                        <div className="modal-actions">
+                          <button type="submit" className="primary-btn" disabled={savingNote || !noteDraft.trim()}>
+                            {savingNote ? "Saving…" : "Add note"}
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  </>
+                )}
 
                 <div className="history-section">
                   <h4 className="history-section-title">Appointment History</h4>
@@ -581,23 +669,29 @@ export default function PatientDirectory() {
                 </div>
 
                 <div className="modal-actions" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <button
-                    type="button"
-                    className="danger-btn"
-                    onClick={() => handleDelete(selectedPatientForHistory.id)}
-                    title="Delete this patient record"
-                  >
-                    Delete Patient
-                  </button>
-                  <div style={{ display: "flex", gap: "0.6rem" }}>
+                  {isDoctor ? (
+                    <span />
+                  ) : (
                     <button
                       type="button"
-                      className="secondary-btn"
-                      onClick={handleStartEdit}
-                      title="Edit this patient's details"
+                      className="danger-btn"
+                      onClick={() => handleArchiveToggle(selectedPatientForHistory)}
+                      title={selectedPatientForHistory.archived ? "Restore this patient" : "Archive this patient"}
                     >
-                      Edit Details
+                      {selectedPatientForHistory.archived ? "Restore Patient" : "Archive Patient"}
                     </button>
+                  )}
+                  <div style={{ display: "flex", gap: "0.6rem" }}>
+                    {!isDoctor && (
+                      <button
+                        type="button"
+                        className="secondary-btn"
+                        onClick={handleStartEdit}
+                        title="Edit this patient's details"
+                      >
+                        Edit Details
+                      </button>
+                    )}
                     <button type="button" className="primary-btn" onClick={handleClosePatientModal}>
                       Close
                     </button>

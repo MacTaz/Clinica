@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getAppointments, cancelAppointment, completeAppointment, getAvailability, bookAppointment } from "../../api/appointments.js";
 import { getPatients } from "../../api/patients.js";
+import { useAuth } from "../../auth/AuthContext.jsx";
 import { getDoctors } from "../../api/doctors.js";
 import LoadingSpinner from "../../components/LoadingSpinner.jsx";
 import ErrorBanner from "../../components/ErrorBanner.jsx";
@@ -40,6 +41,9 @@ function toDateStr(year, month, day) {
 }
 
 export default function AppointmentList() {
+  // A doctor sees their own appointments and can mark them completed; booking and cancelling are the front desk's.
+  const { user } = useAuth();
+  const isDoctor = user.role === "DOCTOR";
   const [appointments, setAppointments] = useState(null);
   const [patients, setPatients] = useState([]);
   const [doctors, setDoctors] = useState([]);
@@ -65,7 +69,7 @@ export default function AppointmentList() {
   const fetchAllData = () => {
     Promise.all([
       getAppointments(),
-      getPatients(),
+      isDoctor ? Promise.resolve([]) : getPatients(),
       getDoctors(),
     ])
       .then(([appts, pats, docs]) => {
@@ -273,11 +277,17 @@ export default function AppointmentList() {
       <div className="section-header-row">
         <div>
           <h2>Appointments Schedule</h2>
-          <p className="section-subtext">Search registered patients, assign ailments, select payment method, and schedule reservations.</p>
+          <p className="section-subtext">
+            {isDoctor
+              ? "Your appointments. Mark one as completed once the visit is done."
+              : "Search registered patients, assign ailments, select payment method, and schedule reservations."}
+          </p>
         </div>
-        <button className="primary-btn" onClick={handleOpenModal}>
-          + Add Appointment
-        </button>
+        {!isDoctor && (
+          <button className="primary-btn" onClick={handleOpenModal}>
+            + Add Appointment
+          </button>
+        )}
       </div>
 
       {error && <ErrorBanner message={error} />}
@@ -364,20 +374,20 @@ export default function AppointmentList() {
                           >
                             <option value="SCHEDULED">Scheduled</option>
                             <option value="COMPLETED">Mark as Completed</option>
-                            <option value="CANCEL">✕ Cancel</option>
+                            {!isDoctor && <option value="CANCEL">✕ Cancel</option>}
                           </select>
                         ) : isCompleted ? (
                           <select
                             className="status-dropdown-select status-completed"
                             value="COMPLETED"
-                            disabled={completingId === a.id || cancelingId === a.id}
+                            disabled={completingId === a.id || cancelingId === a.id || isDoctor}
                             onChange={(e) => {
                               if (e.target.value === "CANCEL") handleCancel(a.id);
                             }}
                             title="Completed — ready for payment in Payments tab"
                           >
                             <option value="COMPLETED">Completed</option>
-                            <option value="CANCEL">✕ Cancel</option>
+                            {!isDoctor && <option value="CANCEL">✕ Cancel</option>}
                           </select>
                         ) : (
                           <span className="status-paid" title="Payment settled">Paid</span>

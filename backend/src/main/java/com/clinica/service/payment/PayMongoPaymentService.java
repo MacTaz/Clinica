@@ -1,5 +1,6 @@
 package com.clinica.service.payment;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import com.clinica.client.paymongo.PayMongoRestClient;
 import com.clinica.dto.payment.PaymentResponse;
 import com.clinica.dto.payment.paymongo.CheckoutSessionResponse;
@@ -27,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>Service delegates to PaymentService to persist the payment record</li>
  * </ol>
  */
+@ConditionalOnProperty(name = "clinica.paymongo.enabled", havingValue = "true")
 @Service
 @Transactional
 public class PayMongoPaymentService {

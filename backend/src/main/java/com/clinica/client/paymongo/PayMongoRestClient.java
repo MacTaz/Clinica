@@ -1,5 +1,6 @@
 package com.clinica.client.paymongo;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import com.clinica.dto.payment.paymongo.CheckoutSessionResponse;
 import com.clinica.dto.payment.paymongo.CreateCheckoutSessionRequest;
 import org.slf4j.Logger;
@@ -19,6 +20,7 @@ import org.springframework.web.client.RestClientException;
  * Only the endpoints needed for the Checkout Sessions sandbox flow are
  * implemented here. Add more methods (Payment Intents, Sources, etc.) as needed.
  */
+@ConditionalOnProperty(name = "clinica.paymongo.enabled", havingValue = "true")
 @Component
 public class PayMongoRestClient {
 
